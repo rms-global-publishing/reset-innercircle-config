@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "status": "active_verified",
   "owner": "Angelea McCullough, Founder of RMS Global Publishing",
   "scope": "resetinnercircle",
@@ -7,28 +7,28 @@
   "buckets": {
     "community_support": {
       "route": "/support",
-      "environment_variable": "RESET_STRIPE_SUPPORT_URL",
+      "environment_variable": null,
       "payment_link_id": "plink_1UG7sdLlKcswOpj9H69f92AA",
-      "checkout_url": "https://donate.rmsglobalpublishing.com/b/5kQbJ26YgeF41fa4E5grS00",
+      "checkout_url": null,
       "purpose": "Voluntary support for Reset operating infrastructure",
       "discord_access_entitlement": false,
       "tax_deductible_claim": false,
-      "status": "active_verified"
+      "status": "retired"
     },
     "studio_services": {
       "route": "/checkout/studio",
-      "environment_variable": "RESET_STRIPE_STUDIO_SERVICES_URL",
+      "environment_variable": null,
       "payment_link_id": "plink_1UG8HHLlKcswOpj9aJJoRmGd",
-      "checkout_url": "https://donate.rmsglobalpublishing.com/b/8x23cw82kaoO6zufiJgrS01",
+      "checkout_url": "https://book.stripe.com/8x23cw82kaoO6zufiJgrS01",
       "purpose": "RMS Global Publishing Cloud Studio XR paid production services",
       "discord_access_entitlement": false,
       "status": "active_verified"
     },
     "event_services": {
       "route": "/checkout/events",
-      "environment_variable": "RESET_STRIPE_EVENT_SERVICES_URL",
+      "environment_variable": null,
       "payment_link_id": "plink_1UG8HNLlKcswOpj9oTj7dBbn",
-      "checkout_url": "https://donate.rmsglobalpublishing.com/b/4gM9AUgyQdB08HC3A1grS02",
+      "checkout_url": "https://book.stripe.com/4gM9AUgyQdB08HC3A1grS02",
       "purpose": "Reset Live produced events, workshops, activations, sponsorship-related or event production services as separately defined offers",
       "discord_access_entitlement": false,
       "status": "active_verified"
@@ -36,7 +36,7 @@
   },
   "activation_rules": [
     "Use Stripe-hosted Payment Links or Checkout URLs only",
-    "Bind each environment variable to the matching Stripe product or support lane only",
+    "Bind each public paid service route to its verified provider-generated Stripe link only",
     "Do not reuse one payment link across support and paid service buckets",
     "Do not activate until public route, product language, amount, refund/cancellation terms and fulfillment path are verified",
     "Keep payment credentials and webhook secrets server-side",

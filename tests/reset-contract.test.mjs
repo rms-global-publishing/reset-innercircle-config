@@ -15,9 +15,8 @@ const discordEnvExample = read('rms-discord-bridge/.env.example');
 const discordRegistration = read('rms-discord-bridge/src/register-commands.js');
 
 const EXPECTED_PAYMENT_LINKS = {
-  community_support: 'https://donate.rmsglobalpublishing.com/b/5kQbJ26YgeF41fa4E5grS00',
-  studio_services: 'https://donate.rmsglobalpublishing.com/b/8x23cw82kaoO6zufiJgrS01',
-  event_services: 'https://donate.rmsglobalpublishing.com/b/4gM9AUgyQdB08HC3A1grS02'
+  studio_services: 'https://book.stripe.com/8x23cw82kaoO6zufiJgrS01',
+  event_services: 'https://book.stripe.com/4gM9AUgyQdB08HC3A1grS02'
 };
 
 test('RESET communication pack contains every governed lifecycle template', () => {
@@ -40,67 +39,47 @@ test('RESET smart routing is fail-closed for sensitive and financial inquiries',
   assert.match(routing.provider_boundary, /CreatorHub/);
 });
 
-test('RESET payment lanes are active, distinct, entitlement-safe and pinned to verified Stripe links', () => {
+test('RESET keeps both verified paid deposit routes and retires voluntary support', () => {
   assert.equal(payments.status, 'active_verified');
   const buckets = payments.buckets;
-  assert.notEqual(buckets.community_support.environment_variable, buckets.studio_services.environment_variable);
-  assert.notEqual(buckets.studio_services.environment_variable, buckets.event_services.environment_variable);
-  for (const [key, bucket] of Object.entries(buckets)) {
-    assert.equal(bucket.status, 'active_verified');
-    assert.equal(bucket.discord_access_entitlement, false);
-    assert.equal(bucket.checkout_url, EXPECTED_PAYMENT_LINKS[key]);
-    assert.match(bucket.checkout_url, /^https:\/\/donate\.rmsglobalpublishing\.com\/b\//);
-  }
+  assert.equal(buckets.community_support.status, 'retired');
+  assert.equal(buckets.community_support.checkout_url, null);
+  assert.equal(buckets.community_support.discord_access_entitlement, false);
   assert.equal(buckets.community_support.tax_deductible_claim, false);
+  for (const [key, url] of Object.entries(EXPECTED_PAYMENT_LINKS)) {
+    assert.equal(buckets[key].status, 'active_verified');
+    assert.equal(buckets[key].discord_access_entitlement, false);
+    assert.equal(buckets[key].checkout_url, url);
+    assert.match(url, /^https:\/\/book\.stripe\.com\//);
+  }
   assert.match(studio, /href="\/booking\.html#studio"/);
-  assert.doesNotMatch(studio, /href="\/\.netlify\/functions\/service-checkout\?bucket=studio"/);
+  assert.doesNotMatch(read('site/index.html'), /href="(?:#support|\/support)"|support_checkout_started/);
+  assert.doesNotMatch(read('site/bridge.js'), /href="\/#support"/);
 });
 
-test('RESET payment functions fail closed when unbound and redirect only to verified branded Stripe URLs when bound', async () => {
-  const saved = {
-    support: process.env.RESET_STRIPE_SUPPORT_URL,
-    studio: process.env.RESET_STRIPE_STUDIO_SERVICES_URL,
-    events: process.env.RESET_STRIPE_EVENT_SERVICES_URL
-  };
-  delete process.env.RESET_STRIPE_SUPPORT_URL;
-  delete process.env.RESET_STRIPE_STUDIO_SERVICES_URL;
-  delete process.env.RESET_STRIPE_EVENT_SERVICES_URL;
-  try {
-    for (const bucket of ['studio', 'events']) {
-      const response = await serviceCheckout(new Request(`https://resetinnercircle.com/checkout/${bucket}?bucket=${bucket}`));
-      assert.equal(response.status, 503);
-      assert.equal(response.headers.get('cache-control'), 'no-store');
-      assert.match(await response.text(), /No payment has been initiated/);
-    }
-    const supportResponse = await support(new Request('https://resetinnercircle.com/support'));
-    assert.equal(supportResponse.status, 503);
-    assert.equal(supportResponse.headers.get('cache-control'), 'no-store');
-    const rejected = await serviceCheckout(new Request('https://resetinnercircle.com/checkout/studio?bucket=studio', { method: 'POST' }));
-    assert.equal(rejected.status, 405);
-    assert.equal(rejected.headers.get('allow'), 'GET, HEAD');
-
-    process.env.RESET_STRIPE_SUPPORT_URL = EXPECTED_PAYMENT_LINKS.community_support;
-    process.env.RESET_STRIPE_STUDIO_SERVICES_URL = EXPECTED_PAYMENT_LINKS.studio_services;
-    process.env.RESET_STRIPE_EVENT_SERVICES_URL = EXPECTED_PAYMENT_LINKS.event_services;
-    const supportBound = await support(new Request('https://resetinnercircle.com/support'));
-    assert.equal(supportBound.status, 302);
-    assert.equal(supportBound.headers.get('location'), EXPECTED_PAYMENT_LINKS.community_support);
-    for (const [bucket, expected] of [['studio', EXPECTED_PAYMENT_LINKS.studio_services], ['events', EXPECTED_PAYMENT_LINKS.event_services]]) {
-      for (const suffix of ['', `?bucket=${bucket}`, `?bucket=${bucket === 'studio' ? 'events' : 'studio'}`]) {
-        const response = await serviceCheckout(new Request(`https://resetinnercircle.com/checkout/${bucket}${suffix}`));
+test('RESET routes only to the exact active paid links, rejects POST and returns 410 for old support', async () => {
+  for (const method of ['GET', 'HEAD']) {
+    const retired = await support(new Request('https://resetinnercircle.com/support', { method }));
+    assert.equal(retired.status, 410);
+    assert.equal(retired.headers.get('location'), null);
+    assert.equal(retired.headers.get('cache-control'), 'no-store');
+  }
+  for (const [bucket, expected] of [['studio', EXPECTED_PAYMENT_LINKS.studio_services], ['events', EXPECTED_PAYMENT_LINKS.event_services]]) {
+    for (const method of ['GET','HEAD']) {
+      for (const query of ['', '?bucket=studio', '?bucket=events']) {
+        const response = await serviceCheckout(new Request(`https://resetinnercircle.com/checkout/${bucket}${query}`, {method}));
         assert.equal(response.status, 302);
         assert.equal(response.headers.get('location'), expected);
         assert.equal(response.headers.get('cache-control'), 'no-store');
       }
-      const head = await serviceCheckout(new Request(`https://resetinnercircle.com/checkout/${bucket}`, { method: 'HEAD' }));
-      assert.equal(head.status, 302);
-      assert.equal(await head.text(), '');
     }
-  } finally {
-    if (saved.support === undefined) delete process.env.RESET_STRIPE_SUPPORT_URL; else process.env.RESET_STRIPE_SUPPORT_URL = saved.support;
-    if (saved.studio === undefined) delete process.env.RESET_STRIPE_STUDIO_SERVICES_URL; else process.env.RESET_STRIPE_STUDIO_SERVICES_URL = saved.studio;
-    if (saved.events === undefined) delete process.env.RESET_STRIPE_EVENT_SERVICES_URL; else process.env.RESET_STRIPE_EVENT_SERVICES_URL = saved.events;
   }
+  for (const handler of [serviceCheckout, support]) {
+    const response = await handler(new Request('https://resetinnercircle.com/checkout/studio', {method:'POST'}));
+    assert.equal(response.status, 405);
+  }
+  const unknown = await serviceCheckout(new Request('https://resetinnercircle.com/checkout/unknown?bucket=__proto__'));
+  assert.equal(unknown.status, 503);
 });
 
 test('RMS Discord bridge is guild-bound and routes customers through canonical domains', () => {
