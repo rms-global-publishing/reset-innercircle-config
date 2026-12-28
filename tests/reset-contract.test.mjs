@@ -39,7 +39,7 @@ test('RESET smart routing is fail-closed for sensitive and financial inquiries',
   assert.match(routing.provider_boundary, /CreatorHub/);
 });
 
-test('RESET keeps both verified paid deposit routes and retires voluntary support', () => {
+test('RESET preserves both deposit objects, holds event checkout, and retires voluntary support', () => {
   assert.equal(payments.status, 'active_verified');
   const buckets = payments.buckets;
   assert.equal(buckets.community_support.status, 'retired');
@@ -47,7 +47,7 @@ test('RESET keeps both verified paid deposit routes and retires voluntary suppor
   assert.equal(buckets.community_support.discord_access_entitlement, false);
   assert.equal(buckets.community_support.tax_deductible_claim, false);
   for (const [key, url] of Object.entries(EXPECTED_PAYMENT_LINKS)) {
-    assert.equal(buckets[key].status, 'active_verified');
+    assert.equal(buckets[key].status, key === 'event_services' ? 'held_inquiry_only' : 'active_verified');
     assert.equal(buckets[key].discord_access_entitlement, false);
     assert.equal(buckets[key].checkout_url, url);
     assert.match(url, /^https:\/\/book\.stripe\.com\//);
@@ -57,7 +57,7 @@ test('RESET keeps both verified paid deposit routes and retires voluntary suppor
   assert.doesNotMatch(read('site/bridge.js'), /href="\/#support"/);
 });
 
-test('RESET routes only to the exact active paid links, rejects POST and returns 410 for old support', async () => {
+test('RESET routes Studio only; event hold denies redirects; rejects POST and returns 410 for old support', async () => {
   for (const method of ['GET', 'HEAD']) {
     const retired = await support(new Request('https://resetinnercircle.com/support', { method }));
     assert.equal(retired.status, 410);
@@ -68,8 +68,9 @@ test('RESET routes only to the exact active paid links, rejects POST and returns
     for (const method of ['GET','HEAD']) {
       for (const query of ['', '?bucket=studio', '?bucket=events']) {
         const response = await serviceCheckout(new Request(`https://resetinnercircle.com/checkout/${bucket}${query}`, {method}));
-        assert.equal(response.status, 302);
-        assert.equal(response.headers.get('location'), expected);
+        assert.equal(response.status, bucket === 'events' ? 503 : 302);
+        assert.equal(response.headers.get('location'), bucket === 'events' ? null : expected);
+        if (bucket === 'events' && method === 'GET') assert.match(await response.text(), /Online event deposits are currently paused/);
         assert.equal(response.headers.get('cache-control'), 'no-store');
       }
     }

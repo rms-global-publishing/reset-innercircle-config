@@ -31,7 +31,7 @@
       "checkout_url": "https://book.stripe.com/4gM9AUgyQdB08HC3A1grS02",
       "purpose": "Reset Live produced events, workshops, activations, sponsorship-related or event production services as separately defined offers",
       "discord_access_entitlement": false,
-      "status": "active_verified"
+      "status": "held_inquiry_only"
     }
   },
   "activation_rules": [

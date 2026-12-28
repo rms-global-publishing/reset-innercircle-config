@@ -32,6 +32,11 @@ export default async (request) => {
     '/checkout/events': 'events'
   }[url.pathname];
   const bucket = routeBucket || String(url.searchParams.get('bucket') || '').toLowerCase();
+  // Founder-authorized Dec 18 event checkout hold; do not redirect stale event links to Stripe.
+  if (bucket === 'events' && paymentBuckets.buckets.event_services.status !== 'active_verified') {
+    const body = request.method === 'HEAD' ? null : "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Reset Live Event Inquiry</title></head><body><main><h1>Request your event scope first.</h1><p>Online event deposits are currently paused. Confirm availability, deliverables and terms in writing before any payment. No payment has been initiated.</p><p><a href=\"mailto:contact@rmsglobalpublishing.com?subject=Reset%20Live%20Event%20Production%20Inquiry\">Send an event inquiry</a></p><p><a href=\"/booking#events\">Return to event services</a></p></main></body></html>";
+    return new Response(body, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+  }
   const checkoutUrl = Object.hasOwn(buckets, bucket) ? buckets[bucket] : '';
 
   if (!checkoutUrl || !isAllowedStripeCheckoutUrl(checkoutUrl)) {
