@@ -11,14 +11,16 @@ test("Reset public studio includes RMS Global Publishing Cloud Studio XR entry w
   assert.match(home, /studio_discord_click" href="https:\/\/discord\.gg\/FJSCXCK5tF"/);
   assert.match(home, /href="\/booking"/);
 });
-test("existing Studio checkout and event checkout remain intact", () => {
+test("existing Studio checkout and held Event inquiry routing remain intact", () => {
   const booking = read("site/booking.html");
   assert.match(booking, /id="studio-cloud-heading"/);
   assert.match(booking, /open RMS Global Publishing Cloud Studio XR/);
   assert.match(booking, /private-room authorization/);
   assert.match(booking, /https:\/\/creators\.rmsglobalpublishing\.com\/studio-cloud/);
   assert.match(booking, /href="\/checkout\/studio"/);
-  assert.match(booking, /href="\/checkout\/events"/);
+  assert.doesNotMatch(booking, /href="\/checkout\/events"/);
+  assert.match(booking, /href="mailto:contact@rmsglobalpublishing\.com\?subject=Reset%20Live%20Event%20Production%20Inquiry"/);
+  assert.match(booking, /No payment is requested through this page\. An inquiry does not confirm a booking\./);
   assert.doesNotMatch(booking, /automatic.*(licen[cs]e|desktop).*grant/i);
 });
 
