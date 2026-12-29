@@ -23,7 +23,9 @@ try{
   const res=await page.goto(base+'/helpstudio',{waitUntil:'domcontentloaded',timeout:30000});assert.equal(res.status(),200);await page.getByRole('heading',{name:'Your next move. Made clear.'}).waitFor();await page.locator('.entry-card img').count();await page.evaluate(()=>document.fonts.ready);
   const metrics=await page.evaluate(()=>({width:innerWidth,height:innerHeight,scroll:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('a,button,summary')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.left< -2||r.right>innerWidth+2);}).map(e=>e.textContent.trim())}));
   assert.equal(metrics.width,viewport.width);assert.equal(metrics.height,viewport.height);assert.ok(metrics.scroll<=metrics.width+2,JSON.stringify(metrics));assert.deepEqual(metrics.overflow,[]);
-  await page.getByRole('link',{name:'I cannot hear the music',exact:false}).click();await page.getByText('I hear people, but not the music',{exact:true}).click();assert.equal(await page.locator('details').first().getAttribute('open'),'');await page.getByText('For a stream, open the',{exact:false}).waitFor();
+  await page.getByRole('link',{name:'I cannot hear the music',exact:false}).click();
+  await page.waitForFunction(()=>{const area=document.querySelector('#audio');return location.hash==='#audio'&&Math.abs(area.getBoundingClientRect().top-parseFloat(getComputedStyle(area).scrollMarginTop))<=3;});
+  const audioDetail=page.locator('#audio details').first();await audioDetail.locator('summary').click();assert.equal(await audioDetail.getAttribute('open'),'');await audioDetail.getByText('For a stream, open the',{exact:false}).waitFor();
   await page.screenshot({path:path.join(out,'help-'+viewport.width+'.png'),fullPage:true});
   const discord=await page.getByRole('link',{name:'Open RESET Sound Stage',exact:false}).getAttribute('href');assert.equal(discord,'https://discord.com/channels/1429398855681573038/1431964592421998684');
   assert.equal(await page.getByRole('link',{name:'Open my assistance',exact:true}).getAttribute('href'),'https://creators.rmsglobalpublishing.com/creator/assistance');

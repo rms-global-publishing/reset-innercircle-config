@@ -2,11 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-test('customer checkout links bypass form redirect restrictions and branded Stripe is authorized',()=>{
+test('Studio checkout remains authorized and held Event requests use inquiry only',()=>{
  const page=read('site/booking.html');
- for(const lane of ['studio','events']) assert.match(page,new RegExp('href="/checkout/'+lane+'"'));
+ assert.match(page,/href="\/checkout\/studio"/);
+ assert.doesNotMatch(page,/href="\/checkout\/events"/);
+ assert.match(page,/href="mailto:contact@rmsglobalpublishing\.com\?subject=Reset%20Live%20Event%20Production%20Inquiry"/);
+ const buckets=JSON.parse(read('config/reset-payment-buckets.json')).buckets;
+ assert.equal(buckets.studio_services.status,'active_verified');
+ assert.equal(buckets.event_services.status,'held_inquiry_only');
+ const handler=read('netlify/functions/service-checkout.mjs');
+ assert.match(handler,/'\/checkout\/events': 'events'/);
+ assert.match(handler,/bucket === 'events' && paymentBuckets\.buckets\.event_services\.status !== 'active_verified'/);
+ assert.match(handler,/Online event deposits are currently paused/);
+ assert.match(handler,/return new Response\(body, \{ status: 503,/);
  assert.doesNotMatch(page,/<form/);
- assert.match(read('netlify.toml'),/form-action[^\n]+https:\/\/donate\.rmsglobalpublishing\.com;/);
+ const security=read('netlify.toml');
+ const formAction=security.match(/form-action ([^;]+);/);
+ assert.ok(formAction,'explicit CSP form-action');
+ assert.deepEqual(formAction[1].trim().split(/\s+/),["'self'",'https://discord.gg','https://checkout.stripe.com','https://buy.stripe.com','https://book.stripe.com']);
+ assert.doesNotMatch(security,/donate\.rmsglobalpublishing\.com/);
  assert.match(read('netlify.toml'),/from = "\/booking"/);
 });
 test('every service card selects a supported offer and every local home anchor exists',()=>{
@@ -18,7 +32,15 @@ test('every service card selects a supported offer and every local home anchor e
  assert.doesNotMatch(read('site/app.js'),/loadScript\('\/studio-(?:final-)?upgrade.js'\)/);
  assert.doesNotMatch(read('site/brand-upgrade.js'),/script.src = '\/studio-upgrade.js'/);
  assert.match(read('site/styles.css'),/\.lux-card::before\{[^}]*pointer-events:none/);
- assert.match(booking,/does not submit a booking automatically/);
+ assert.match(booking,/An inquiry does not confirm a booking/);
+ const script=read('site/booking.js');
+ const offers=JSON.parse(script.match(/^const offers=(\{[^\n]+\});/m)[1]);
+ assert.deepEqual(Object.keys(offers).sort(),choices.slice().sort());
+ assert.deepEqual(Object.keys(offers).filter(k=>offers[k].lane==='studio').sort(),['beat','recording','own-setup','podcast','mix','performance'].sort());
+ assert.deepEqual(Object.keys(offers).filter(k=>offers[k].lane==='events').sort(),['open-mic','poetry','workshop','event'].sort());
+ assert.match(script,/offer\.lane==='events'\)\{a\.href='mailto:contact@rmsglobalpublishing\.com\?subject=Reset%20Live%20Event%20Production%20Inquiry'/);
+ assert.match(script,/no payment or booking is created by this inquiry/);
+ assert.match(script,/else\{a\.href='\/checkout\/studio'/);
 });
 
 test('service checkout emits privacy-minimal attribution and protects outbound redirect',()=>{
